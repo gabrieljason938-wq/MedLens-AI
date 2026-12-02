@@ -7,9 +7,13 @@ interface StartupSplashProps {
 }
 
 /**
- * Full-screen animated startup splash screen displayed while the application
- * initializes, featuring the icon-only MedLens AI emblem, left-to-right
- * sliding wordmark reveal, and tagline fade-in.
+ * Single application-controlled startup splash screen displayed once during
+ * cold initialization:
+ * - Stage 1 (0-900ms): Official icon fade-in & scale (80% -> 100%)
+ * - Stage 2 (600-2000ms): Left-to-right MedLens AI sliding reveal
+ * - Stage 3 (1500-2300ms): Tagline fade-in & upward settle
+ * - Stage 4: Smooth 2000ms-cycle cyan-to-emerald loading indicator
+ * - Stage 5 (500ms): Smooth fade-out once app initialization is ready
  */
 export const StartupSplash: React.FC<StartupSplashProps> = ({
   ready,
@@ -29,8 +33,8 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       setMinDelayElapsed(true);
       return;
     }
-    // Keep splash brief (~1.15s) so the sliding reveal is visible without delaying startup
-    const timer = window.setTimeout(() => setMinDelayElapsed(true), 1150);
+    // ~2.5s branded cold-start window so the 2.3s cinematic sequence completes smoothly
+    const timer = window.setTimeout(() => setMinDelayElapsed(true), 2500);
     return () => window.clearTimeout(timer);
   }, [prefersReduced]);
 
@@ -41,7 +45,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       return;
     }
     setExiting(true);
-    const fadeTimer = window.setTimeout(() => setUnmounted(true), 300);
+    const fadeTimer = window.setTimeout(() => setUnmounted(true), 500);
     return () => window.clearTimeout(fadeTimer);
   }, [ready, minDelayElapsed, prefersReduced]);
 
@@ -51,7 +55,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
     <div
       role="status"
       aria-label="MedLens AI is starting"
-      className={`fixed inset-0 z-[100] flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#040B14] px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[100] flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#040B14] px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-opacity duration-500 ease-out ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -66,7 +70,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       <div className="relative z-10 flex max-w-full flex-col items-center text-center">
         {/* Icon-only emblem (no embedded wordmark) */}
         <img
-          src="/branding/medlens-icon.png?v=3"
+          src="/branding/medlens-icon.png?v=4"
           alt="MedLens AI"
           decoding="async"
           className="medlens-splash-logo h-24 w-24 sm:h-28 sm:w-28 md:h-32 md:w-32 object-contain select-none"
@@ -85,7 +89,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
           INTELLIGENT MEDICAL INSIGHTS
         </p>
 
-        {/* Thin indeterminate cyan-to-emerald loading bar */}
+        {/* Smooth cyan-to-emerald loading indicator */}
         <div
           aria-hidden="true"
           className="mt-6 h-0.5 w-36 sm:w-44 overflow-hidden rounded-full bg-slate-800/80"

@@ -770,47 +770,32 @@ export default function App() {
     }
   }, [user, reports]);
 
-  if (activeRoute === 'landing') {
-    return (
-      <MotionConfig reducedMotion="user">
-        <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
-        <LandingPage
-          onExploreDemo={handleExploreDemo}
-          onGetStarted={handleGetStarted}
-          onNavigateToAuth={handleNavigateToAuth}
-          isDark={isDark}
-          onToggleTheme={handleToggleTheme}
-        />
-      </MotionConfig>
-    );
-  }
-
-  if (activeRoute === 'auth') {
-    return (
-      <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-        <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
-        <AuthView
-          initialMode={authMode}
-          onSuccess={() => {
-            setIsDemoSession(false);
-            setActiveRoute('overview');
-            pushNotification({
-              title: 'Authentication Successful',
-              message: `Workstation session active for ${user?.displayName || user?.email || 'authenticated user'}.`,
-              type: 'system',
-              targetRoute: 'overview',
-            });
-          }}
-          onBackToLanding={() => setActiveRoute('landing')}
-          onContinueAsGuestDemo={handleExploreDemo}
-        />
-      </MotionConfig>
-    );
-  }
-
-  return (
-    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
+  const routeContent =
+    activeRoute === 'landing' ? (
+      <LandingPage
+        onExploreDemo={handleExploreDemo}
+        onGetStarted={handleGetStarted}
+        onNavigateToAuth={handleNavigateToAuth}
+        isDark={isDark}
+        onToggleTheme={handleToggleTheme}
+      />
+    ) : activeRoute === 'auth' ? (
+      <AuthView
+        initialMode={authMode}
+        onSuccess={() => {
+          setIsDemoSession(false);
+          setActiveRoute('overview');
+          pushNotification({
+            title: 'Authentication Successful',
+            message: `Workstation session active for ${user?.displayName || user?.email || 'authenticated user'}.`,
+            type: 'system',
+            targetRoute: 'overview',
+          });
+        }}
+        onBackToLanding={() => setActiveRoute('landing')}
+        onContinueAsGuestDemo={handleExploreDemo}
+      />
+    ) : (
       <div className="min-h-screen flex bg-slate-50 dark:bg-[#050811] text-slate-900 dark:text-slate-100">
         <Sidebar
           activeRoute={activeRoute}
@@ -1231,6 +1216,12 @@ export default function App() {
           reportCount={reports.length}
         />
       </div>
+    );
+
+  return (
+    <MotionConfig reducedMotion={activeRoute === 'landing' ? 'user' : reducedMotion ? 'always' : 'user'}>
+      <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
+      {routeContent}
     </MotionConfig>
   );
 }

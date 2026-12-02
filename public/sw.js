@@ -1,14 +1,14 @@
 // Safe MedLens AI Service Worker: caches only public branding & manifest assets, never /api/, Auth, or Firestore data.
-const CACHE_NAME = 'medlens-public-v3';
+const CACHE_NAME = 'medlens-public-v4';
 const PUBLIC_ASSETS = [
-  '/manifest.webmanifest?v=3',
-  '/branding/medlens-icon.png?v=3',
-  '/branding/medlens-icon-192.png?v=3',
-  '/branding/medlens-icon-512.png?v=3',
-  '/branding/medlens-icon-maskable-192.png?v=3',
-  '/branding/medlens-icon-maskable-512.png?v=3',
-  '/branding/apple-touch-icon.png?v=3',
-  '/branding/favicon.ico?v=3',
+  '/manifest.webmanifest?v=4',
+  '/branding/medlens-icon.png?v=4',
+  '/branding/medlens-icon-192.png?v=4',
+  '/branding/medlens-icon-512.png?v=4',
+  '/branding/medlens-icon-maskable-192.png?v=4',
+  '/branding/medlens-icon-maskable-512.png?v=4',
+  '/branding/apple-touch-icon.png?v=4',
+  '/branding/favicon.ico?v=4',
 ];
 
 self.addEventListener('install', (event) => {
