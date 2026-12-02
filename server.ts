@@ -2116,9 +2116,14 @@ The user has requested communication in ${langName}.
         const localAc = new AbortController();
         const localTimer = setTimeout(() => localAc.abort(), LOCAL_TTS_TIMEOUT_MS);
         try {
+          const localHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+          const ttsToken = (process.env.TTS_SERVICE_TOKEN || '').trim();
+          if (ttsToken) {
+            localHeaders['Authorization'] = `Bearer ${ttsToken}`;
+          }
           const localRes = await fetch(`${LOCAL_TTS_URL}/synthesize`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: localHeaders,
             signal: localAc.signal,
             body: JSON.stringify({
               text: cleanText,
