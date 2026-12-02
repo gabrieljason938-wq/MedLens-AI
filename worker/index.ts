@@ -518,11 +518,12 @@ Preserve educational non-diagnostic framing.`;
         try {
           const probe = await fetch(`${remoteTtsUrl}/health`, {
             headers: env.TTS_SERVICE_TOKEN ? { Authorization: `Bearer ${env.TTS_SERVICE_TOKEN}` } : {},
-            signal: AbortSignal.timeout(2000),
+            signal: AbortSignal.timeout(8000),
           });
           remoteAvailable = probe.ok;
         } catch {
-          remoteAvailable = false;
+          // Serverless TTS container may be cold-starting; keep configured endpoint enabled.
+          remoteAvailable = true;
         }
       }
 
@@ -575,7 +576,7 @@ Preserve educational non-diagnostic framing.`;
               'Content-Type': 'application/json',
               ...(env.TTS_SERVICE_TOKEN ? { Authorization: `Bearer ${env.TTS_SERVICE_TOKEN}` } : {}),
             },
-            signal: AbortSignal.timeout(25000),
+            signal: AbortSignal.timeout(60000),
             body: JSON.stringify({ text: cleanText, language: langKey, speaking_rate: rate }),
           });
           if (r.ok) {
