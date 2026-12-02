@@ -54,9 +54,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === 'full') {
     return (
       <picture className={`inline-flex items-center justify-center shrink-0 ${className}`}>
-        <source srcSet="/branding/medlens-logo.webp" type="image/webp" />
+        <source srcSet="/branding/medlens-logo.webp?v=3" type="image/webp" />
         <img
-          src="/branding/medlens-logo.png"
+          src="/branding/medlens-logo.png?v=3"
           alt={alt}
           decoding="async"
           className={`${FULL_SIZE_CLASSES[size]} object-contain select-none ${glowClass}`}
@@ -68,7 +68,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === 'icon') {
     return (
       <img
-        src="/branding/medlens-icon.png"
+        src="/branding/medlens-icon.png?v=3"
         alt={alt}
         decoding="async"
         className={`${ICON_SIZE_CLASSES[size]} object-contain shrink-0 select-none ${glowClass} ${className}`}
@@ -79,7 +79,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   return (
     <span className={`inline-flex items-center gap-2.5 min-w-0 ${className}`}>
       <img
-        src="/branding/medlens-icon.png"
+        src="/branding/medlens-icon.png?v=3"
         alt={alt}
         decoding="async"
         className={`${ICON_SIZE_CLASSES[size]} object-contain shrink-0 select-none ${glowClass}`}

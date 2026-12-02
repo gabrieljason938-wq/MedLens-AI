@@ -50,6 +50,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { TopNav } from './components/layout/TopNav';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { LandingPage } from './components/landing/LandingPage';
+import { StartupSplash } from './components/branding/StartupSplash';
 import { LazyAnatomyViewer as AnatomyViewer } from './components/anatomy/LazyAnatomyViewer';
 import { ParameterAnalysisPanel } from './components/dashboard/ParameterAnalysisPanel';
 import { InsightsSummaryTray } from './components/dashboard/InsightsSummaryTray';
@@ -772,6 +773,7 @@ export default function App() {
   if (activeRoute === 'landing') {
     return (
       <MotionConfig reducedMotion="user">
+        <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
         <LandingPage
           onExploreDemo={handleExploreDemo}
           onGetStarted={handleGetStarted}
@@ -786,6 +788,7 @@ export default function App() {
   if (activeRoute === 'auth') {
     return (
       <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+        <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
         <AuthView
           initialMode={authMode}
           onSuccess={() => {
@@ -807,6 +810,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      <StartupSplash ready={authReady && !loadingBootstrap} reducedMotion={reducedMotion} />
       <div className="min-h-screen flex bg-slate-50 dark:bg-[#050811] text-slate-900 dark:text-slate-100">
         <Sidebar
           activeRoute={activeRoute}
