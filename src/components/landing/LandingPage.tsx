@@ -38,6 +38,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { LandingHeroVisual } from './LandingHeroVisual';
+import { BrandLogo } from '../branding/BrandLogo';
 import '../public-facing.css';
 
 export interface LandingPageProps {
@@ -89,18 +90,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             className="flex items-center gap-2 group cursor-pointer focus:outline-none min-w-0 shrink"
             aria-label={ui("MedLens AI Home")}
           >
-            <div className="relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/20 group-hover:scale-105 transition-transform shrink-0">
-              <Crosshair className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              <div className="absolute inset-0 rounded-xl border border-white/20" />
-            </div>
-            <div className="text-left min-w-0">
-              <div className="flex items-center gap-1 font-display text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-                <span><UiText value={"MedLens"} /></span>
-                <span className="text-cyan-500"><UiText value={"AI"} /></span>
-              </div>
-              <div className="hidden sm:block text-[10px] font-mono tracking-widest text-slate-500 dark:text-slate-400 uppercase -mt-0.5 truncate">
-                <UiText value={"Healthcare Intelligence"} /></div>
-            </div>
+            <BrandLogo
+              variant="lockup"
+              size="sm"
+              showSubtitle
+              subtitle="Healthcare Intelligence"
+              className="group-hover:scale-[1.02] transition-transform"
+            />
           </button>
 
           {/* Desktop Navigation Links */}
@@ -1038,14 +1034,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
             {/* Brand Column */}
             <div className="lg:col-span-2 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-cyan-500 text-slate-950">
-                  <Crosshair className="w-4 h-4" />
-                </div>
-                <span className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  <UiText value={"MedLens"} /><span className="text-cyan-500"><UiText value={"AI"} /></span>
-                </span>
-              </div>
+              <BrandLogo variant="lockup" size="sm" />
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-sm">
                 <UiText value={"Intelligent Medical Report Analyzer combining multimodal clinical reasoning with interactive 3D Z-Anatomy spatial exploration."} /></p>
               <div className="pt-2 text-[11px] font-mono text-cyan-600 dark:text-cyan-400">
@@ -1182,9 +1171,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
 
             <div className="text-center space-y-1 pb-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-500 mx-auto flex items-center justify-center mb-2">
-                <Crosshair className="w-5 h-5" />
-              </div>
+              <BrandLogo variant="icon" size="md" className="mx-auto mb-2" />
               <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                 <UiText value={"Access MedLens AI"} /></h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">

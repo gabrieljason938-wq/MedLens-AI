@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useFirebaseAuth } from '../../context/FirebaseContext';
 import { AuthVisual } from './AuthVisual';
+import { BrandLogo } from '../branding/BrandLogo';
 
 export type AuthMode = 'login' | 'register' | 'forgot-password' | 'reset-password' | 'verify-email';
 
@@ -331,13 +332,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
           <div className="my-auto py-5 max-w-md w-full mx-auto space-y-5">
             {/* Brand Logo & Mode Title */}
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/30">
-                  <Crosshair className="w-4 h-4" />
-                </div>
-                <span className="font-display text-base font-bold text-white tracking-tight">
-                  <UiText value={"MedLens"} /><span className="text-cyan-400"><UiText value={"AI"} /></span>
-                </span>
+              <div className="mb-3">
+                <BrandLogo variant="full" size="md" />
               </div>
 
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">

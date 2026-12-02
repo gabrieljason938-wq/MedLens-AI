@@ -35,6 +35,7 @@ import {
 } from '../../services/firestoreService';
 import { useFirebaseAuth } from '../../context/FirebaseContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { BrandLogo } from '../branding/BrandLogo';
 import type {
   AnatomicalSystemId,
   ChatMessage,
@@ -791,9 +792,7 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({
               {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
 
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-500 shrink-0 shadow-sm">
-              <Bot className="w-4 h-4" />
-            </div>
+            <BrandLogo variant="icon" size="sm" />
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">

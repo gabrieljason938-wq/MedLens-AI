@@ -23,6 +23,7 @@ import {
 import type { NavRoute } from '../../types/medical';
 import { useFirebaseAuth } from '../../context/FirebaseContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { BrandLogo } from '../branding/BrandLogo';
 
 interface SidebarProps {
   activeRoute: NavRoute;
@@ -95,14 +96,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={() => handleSelect('overview')}
             className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+            aria-label={ui("MedLens AI Overview")}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 border border-cyan-500/35 text-cyan-500">
-              <Activity className="w-5 h-5" />
-            </div>
-            {!collapsed && (
-              <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate">
-                <UiText value={"MedLens AI"} /></span>
-            )}
+            <BrandLogo variant={collapsed ? 'icon' : 'lockup'} size="sm" />
           </button>
 
           <button

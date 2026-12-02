@@ -70,6 +70,30 @@ function checkPageBreak(doc: jsPDF, currentY: number, neededSpace: number): numb
   return currentY;
 }
 
+let cachedBrandLogoDataUrl: string | null = null;
+
+async function preloadBrandLogo(): Promise<void> {
+  if (cachedBrandLogoDataUrl || typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return;
+  }
+  try {
+    const res = await fetch('/branding/medlens-icon.png');
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+    if (dataUrl) {
+      cachedBrandLogoDataUrl = dataUrl;
+    }
+  } catch {
+    // Gracefully skip logo image if unavailable in headless/offline contexts
+  }
+}
+
 /**
  * Draws the MedLens AI clinical branding header at the top of a page.
  */
@@ -107,16 +131,26 @@ function drawHeader(
 
   y += 10;
 
-  // Brand Name & Subtitle
+  // Brand Logo & Name & Subtitle
+  let textStartX = PAGE.marginLeft;
+  if (cachedBrandLogoDataUrl) {
+    try {
+      doc.addImage(cachedBrandLogoDataUrl, 'PNG', PAGE.marginLeft, y - 3.5, 11, 11, undefined, 'FAST');
+      textStartX = PAGE.marginLeft + 13.5;
+    } catch {
+      // Fallback to text-only header if jsPDF rejects image encoding
+    }
+  }
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
   doc.setTextColor(...COLOR.deepCyan);
-  doc.text('MEDLENS AI', PAGE.marginLeft, y + 2);
+  doc.text('MEDLENS AI', textStartX, y + 2);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...COLOR.slate500);
-  doc.text('Clinical Diagnostic Intelligence Platform', PAGE.marginLeft, y + 7);
+  doc.text('Clinical Diagnostic Intelligence Platform', textStartX, y + 7);
 
   // Document Badge on Right
   const badgeMap: Record<PdfExportType, string> = {
@@ -1010,6 +1044,7 @@ export async function generateMedicalReportPdf(
   options: PdfReportGenerationOptions
 ): Promise<{ doc: jsPDF; blob: Blob; blobUrl: string; filename: string }> {
   options.onProgress?.(10, 'Initializing PDF canvas...');
+  await preloadBrandLogo();
 
   const doc = new jsPDF({
     orientation: 'portrait',

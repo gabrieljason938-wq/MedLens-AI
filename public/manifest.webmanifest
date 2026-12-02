@@ -8,9 +8,15 @@
   "theme_color": "#06b6d4",
   "icons": [
     {
-      "src": "/images/hero-cyber-body.webp",
+      "src": "/branding/medlens-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/branding/medlens-icon-512.png",
       "sizes": "512x512",
-      "type": "image/webp",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

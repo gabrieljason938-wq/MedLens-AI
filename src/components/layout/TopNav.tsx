@@ -22,6 +22,7 @@ import type {
 import { formatReportDate } from '../../utils/formatters';
 import { useFirebaseAuth } from '../../context/FirebaseContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { BrandLogo } from '../branding/BrandLogo';
 
 interface TopNavProps {
   activeRoute: NavRoute;
@@ -104,6 +105,7 @@ export const TopNav: React.FC<TopNavProps> = ({
     <header className="patient-topnav sticky top-0 z-30 flex min-h-14 sm:min-h-16 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-slate-200 bg-white/95 px-3 sm:px-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#080E1C]/95 lg:px-6">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button type="button" onClick={onOpenMobileMenu} aria-label={ui("Open navigation menu")} className="rounded-lg p-2 lg:hidden shrink-0"><Menu className="h-5 w-5" /></button>
+        <BrandLogo variant="icon" size="xs" className="lg:hidden shrink-0" />
         <div className="min-w-0">
           <h1 className="truncate text-sm font-semibold leading-snug"><UiText value={activeRoute === 'overview' ? 'Your Health Overview' : t(`nav.${activeRoute}`, ROUTE_TITLES[activeRoute])} /></h1>
           <p className="hidden sm:block truncate text-xs text-slate-500"><UiText value={activeRoute === 'overview' ? 'Understand your reports. Explore your health.' : activeReport ? `${activeReport.title} · ${formatReportDate(activeReport.reportDate)}` : t('common.workspaceDescription', 'Your personal health workspace')} /></p>

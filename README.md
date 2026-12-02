@@ -1,5 +1,6 @@
 <div align="center">
-  <h1>🩺 MedLens AI</h1>
+  <img src="public/branding/medlens-logo.png" alt="MedLens AI Official Logo" width="240" />
+  <h1>MedLens AI</h1>
   <p><strong>Interactive 3D Anatomical Medical Diagnostic & Laboratory Report Analysis Platform</strong></p>
   <p>Powered by Google Gemini 2.5 / 4 Hydrogen, Three.js WebGL Anatomical Atlas, and Firebase Infrastructure.</p>
 </div>
