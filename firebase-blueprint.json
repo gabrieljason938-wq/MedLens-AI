@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "AnatomicalAnnotation": {
+      "title": "AnatomicalAnnotation",
+      "description": "A permanent 3D text annotation pinned to a specific anatomical mesh structure for collaborative educational review.",
+      "type": "object",
+      "properties": {
+        "visibility": {
+          "type": "string",
+          "enum": ["shared", "private"],
+          "description": "Controls whether the annotation is shared for collaborative educational review or private to the author."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the annotation creator."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the annotation creator (non-PII)."
+        },
+        "meshName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Raw Z-Anatomy 3D mesh identifier where the pin is anchored."
+        },
+        "organDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable normalized name of the target anatomical structure."
+        },
+        "layerId": {
+          "type": "string",
+          "enum": [
+            "visceral",
+            "cardiovascular",
+            "lymphoid",
+            "joints",
+            "body",
+            "skeletal",
+            "nervous",
+            "muscular",
+            "custom"
+          ],
+          "description": "Anatomical atlas layer containing the pinned mesh."
+        },
+        "system": {
+          "type": "string",
+          "enum": [
+            "cardiovascular",
+            "hepatic",
+            "renal",
+            "pulmonary",
+            "endocrine",
+            "hematologic",
+            "metabolic",
+            "neurological",
+            "musculoskeletal",
+            "immune"
+          ],
+          "description": "Correlated physiological system identifier."
+        },
+        "position": {
+          "type": "object",
+          "description": "Normalized 3D anchor coordinates { x, y, z } in base atlas space."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Short label rendered on the 3D pin callout."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Detailed educational or clinical review annotation body."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["anatomy", "clinical", "pathology", "question"],
+          "description": "Classification tag for color-coding and filtering annotations."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewed"],
+          "description": "Collaborative educational review state; reviewed is terminal-locked."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Display name of the collaborator who marked the annotation as reviewed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the annotation was pinned."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit or review transition."
+        }
+      },
+      "required": [
+        "visibility",
+        "authorId",
+        "authorName",
+        "meshName",
+        "organDisplayName",
+        "layerId",
+        "system",
+        "position",
+        "title",
+        "note",
+        "category",
+        "status",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AnnotationComment": {
+      "title": "AnnotationComment",
+      "description": "A collaborative peer-review comment attached to a pinned 3D anatomical annotation.",
+      "type": "object",
+      "properties": {
+        "annotationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent annotation document ID."
+        },
+        "annotationVisibility": {
+          "type": "string",
+          "enum": ["shared", "private"],
+          "description": "Mirrored immutable visibility of the parent annotation for secure list queries."
+        },
+        "annotationAuthorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Mirrored immutable author UID of the parent annotation."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the commenter."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the commenter (non-PII)."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Collaborative educational review reply text."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the comment was posted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit to the comment."
+        }
+      },
+      "required": [
+        "annotationId",
+        "annotationVisibility",
+        "annotationAuthorId",
+        "authorId",
+        "authorName",
+        "body",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/annotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/AnatomicalAnnotation" },
+      "description": "Permanent 3D anatomical annotations pinned to meshes for collaborative educational review."
+    },
+    "/annotations/{annotationId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/AnnotationComment" },
+      "description": "Collaborative educational review discussion comments under a pinned 3D annotation."
+    }
+  }
+}

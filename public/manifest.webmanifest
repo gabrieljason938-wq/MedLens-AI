@@ -1,0 +1,17 @@
+{
+  "name": "MedLens AI — Intelligent Medical Report Analyzer",
+  "short_name": "MedLens AI",
+  "description": "Understand your medical reports with interactive 3D anatomy, deterministic reference-range insights, and multilingual explanations.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050811",
+  "theme_color": "#06b6d4",
+  "icons": [
+    {
+      "src": "/images/hero-cyber-body.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

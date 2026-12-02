@@ -1,0 +1,9 @@
+packages:
+  - '.'
+allowBuilds:
+  '@firebase/util': true
+  esbuild: true
+  protobufjs: true
+  tesseract.js: true
+minimumReleaseAgeExclude:
+  - i18next@27.2.9

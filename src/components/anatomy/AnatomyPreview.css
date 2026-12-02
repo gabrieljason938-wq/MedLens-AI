@@ -1,0 +1,8 @@
+.anatomy-preview { min-height: 240px; background: radial-gradient(ellipse at 50% 42%, #14233b, #091425 43%, #060d1b 78%); contain: layout paint; }
+.anatomy-preview-grid { background-image: radial-gradient(rgba(103,232,249,.18) .7px, transparent .7px); background-size: 24px 24px; opacity: .22; mask-image: radial-gradient(ellipse,#000 20%,transparent 75%); }
+.anatomy-preview-platform { box-shadow: 0 0 25px #22d3ee15, inset 0 0 18px #22d3ee12; }
+.anatomy-preview-platform::after { content: ''; position: absolute; inset: 18%; border: 1px solid #22d3ee26; border-radius: 50%; }
+.anatomy-preview-scan { background: linear-gradient(90deg,transparent,#67e8f960,transparent); box-shadow: 0 0 12px #22d3ee30; opacity: .2; }
+.anatomy-preview[data-motion='true'] .anatomy-preview-scan { animation: anatomical-scan 12s ease-in-out infinite; }
+@keyframes anatomical-scan { 0%,100% { transform:translateY(-110px); opacity:0; } 25%,75% { opacity:.3; } 50% { transform:translateY(110px); opacity:.2; } }
+@media(prefers-reduced-motion:reduce) { .anatomy-preview-scan { animation:none!important; } .anatomy-preview .transition-opacity { transition:none; } }

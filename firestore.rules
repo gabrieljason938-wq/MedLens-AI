@@ -1,0 +1,490 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (matches request.auth.uid)
+// Fields:
+//   - userId: string (required, immutable)
+//   - fullName: string (required, 1-100 chars)
+//   - email: string (required, valid email)
+//   - preferredLanguage: string (required, 2-10 chars)
+//   - themePreference: string ('dark' | 'light' | 'system')
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: userPreferences
+// Document ID: {userId} (matches request.auth.uid)
+// Fields:
+//   - userId: string (required, immutable)
+//   - theme: string ('dark' | 'light' | 'system')
+//   - language: string (required, 2-10 chars)
+//   - anatomicalPreferences: map (defaultMode, transparentSkin, showLabels, explodedDistance)
+//   - privacyPreferences: map (retainOriginalFiles, allowAiAnalysis, enableLocalVaultOnly)
+//   - updatedAt: timestamp (required)
+//
+// Collection: medicalReports
+// Document ID: {reportId} (string, alphanumeric)
+// Fields:
+//   - id: string (required, immutable)
+//   - ownerId: string (required, immutable, matches request.auth.uid)
+//   - title: string (required, 1-160 chars)
+//   - category: string (required, 1-50 chars)
+//   - originalFilename: string (required, 1-255 chars)
+//   - storageRef: string or null (storage path)
+//   - retainOriginalFile: bool (required)
+//   - aiConsentGiven: bool (required)
+//   - reportDate: string (required, ISO 8601 YYYY-MM-DD format)
+//   - uploadDate: timestamp (required, immutable)
+//   - processingStatus: string ('pending' | 'processing' | 'completed' | 'failed')
+//   - laboratoryName: string (optional, <= 120 chars)
+//   - patientReference: string (optional, <= 80 chars)
+//   - overallSummary: string (required, <= 3000 chars)
+//   - systemsAffected: list of strings (<= 15 items)
+//   - totalBiomarkers: number (>= 0)
+//   - flaggedBiomarkers: number (>= 0)
+//   - updatedAt: timestamp (required)
+//
+// Collection: reportParameters
+// Document ID: {parameterId}
+// Fields:
+//   - id: string (required, immutable)
+//   - reportId: string (required, immutable)
+//   - ownerId: string (required, immutable, matches request.auth.uid)
+//   - name: string (required, 1-120 chars)
+//   - abbreviation: string (optional, <= 20 chars)
+//   - value: number or null
+//   - displayValue: string (required, <= 80 chars)
+//   - unit: string (required, <= 40 chars)
+//   - referenceRange: string (required, <= 80 chars)
+//   - referenceMin: number or null (optional)
+//   - referenceMax: number or null (optional)
+//   - status: string ('optimal' | 'borderline' | 'high' | 'low' | 'critical')
+//   - confidence: number (0.0 to 1.0)
+//   - sourcePage: number (>= 1)
+//   - verificationStatus: string ('unverified' | 'verified' | 'flagged')
+//   - system: string (valid anatomical system)
+//   - organTarget: string (required, <= 100 chars)
+//   - clinicalNote: string (required, <= 1000 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: analysisResults
+// Document ID: {analysisId}
+// Fields:
+//   - id: string (required, immutable)
+//   - reportId: string (required, immutable)
+//   - ownerId: string (required, immutable, matches request.auth.uid)
+//   - totalParameters: number (>= 0)
+//   - normalParameters: number (>= 0)
+//   - highParameters: number (>= 0)
+//   - lowParameters: number (>= 0)
+//   - unclassifiedParameters: number (>= 0)
+//   - aiSummary: string (required, <= 5000 chars)
+//   - insights: list of maps (<= 25 items)
+//   - followUpRecommendations: list of strings (<= 20 items)
+//   - analyzedAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: chatSessions
+// Document ID: {sessionId}
+// Fields:
+//   - id: string (required, immutable)
+//   - ownerId: string (required, immutable, matches request.auth.uid)
+//   - reportId: string or null (optional)
+//   - messages: list of maps (<= 200 items)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: annotations
+// Document ID: {annotationId}
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidSystem(val) {
+      return val is string && val in [
+        'cardiovascular',
+        'hepatic',
+        'renal',
+        'pulmonary',
+        'endocrine',
+        'hematologic',
+        'metabolic',
+        'neurological',
+        'musculoskeletal',
+        'immune'
+      ];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['optimal', 'borderline', 'high', 'low', 'critical'];
+    }
+
+    // getAfter supports atomic creation of report + parameters + analysis.
+    function ownsParentReport(reportId) {
+      return isValidId(reportId)
+        && getAfter(/databases/$(database)/documents/medicalReports/$(reportId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/medicalReports/$(reportId)).data.get('deletionPending', false) == false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Domain Validators ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'email', 'preferredLanguage', 'themePreference', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'email', 'preferredLanguage', 'themePreference', 'createdAt', 'updatedAt', 'lastLoginAt'])
+        && data.userId == request.auth.uid
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && isValidEmail(data.email)
+        && data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 10
+        && data.themePreference in ['dark', 'light', 'system']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidUserPreferences(data) {
+      return data.keys().hasAll(['userId', 'theme', 'language', 'anatomicalPreferences', 'privacyPreferences', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'theme', 'language', 'appearancePreferences', 'anatomicalPreferences', 'languagePreferences', 'privacyPreferences', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.theme in ['dark', 'light', 'system']
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 10
+        && (!('appearancePreferences' in data) || (
+          data.appearancePreferences is map
+          && data.appearancePreferences.theme in ['dark', 'light', 'system']
+          && data.appearancePreferences.reducedMotion is bool
+          && data.appearancePreferences.textSize in ['small', 'normal', 'large']
+          && data.appearancePreferences.sidebarCollapsed is bool
+        ))
+        && data.anatomicalPreferences is map
+        && data.anatomicalPreferences.keys().hasAll(['defaultMode', 'transparentSkin', 'showLabels', 'explodedDistance'])
+        && data.privacyPreferences is map
+        && data.privacyPreferences.keys().hasAll(['retainOriginalFiles', 'allowAiAnalysis', 'enableLocalVaultOnly'])
+        && (!('saveChatHistory' in data.privacyPreferences) || data.privacyPreferences.saveChatHistory is bool)
+        && (!('languagePreferences' in data) || (
+          data.languagePreferences is map
+          && data.languagePreferences.interfaceLanguage is string
+          && data.languagePreferences.explanationLanguage is string
+          && data.languagePreferences.assistantLanguage is string
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalReport(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'category', 'originalFilename', 'storageRef',
+          'retainOriginalFile', 'aiConsentGiven', 'reportDate', 'uploadDate',
+          'processingStatus', 'overallSummary', 'systemsAffected',
+          'totalBiomarkers', 'flaggedBiomarkers', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'category', 'originalFilename', 'storageRef',
+          'retainOriginalFile', 'aiConsentGiven', 'reportDate', 'uploadDate',
+          'processingStatus', 'laboratoryName', 'patientReference', 'overallSummary',
+          'systemsAffected', 'totalBiomarkers', 'flaggedBiomarkers', 'updatedAt',
+          'sourceMimeType', 'unclassifiedNotes', 'deletionPending'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.originalFilename is string && data.originalFilename.size() >= 1 && data.originalFilename.size() <= 255
+        && (data.storageRef == null || (data.storageRef is string && data.storageRef.size() <= 500
+          && data.storageRef.split('/').size() == 5
+          && data.storageRef.split('/')[0] == 'users'
+          && data.storageRef.split('/')[1] == request.auth.uid
+          && data.storageRef.split('/')[2] == 'reports'
+          && data.storageRef.split('/')[3] == data.id
+          && data.storageRef.split('/')[4].size() > 0))
+        && (!('sourceMimeType' in data) || (data.sourceMimeType is string && data.sourceMimeType.size() <= 120))
+        && (!('unclassifiedNotes' in data) || (data.unclassifiedNotes is string && data.unclassifiedNotes.size() <= 3000))
+        && (!('deletionPending' in data) || data.deletionPending is bool)
+        && data.retainOriginalFile is bool
+        && data.aiConsentGiven is bool
+        && isValidDateString(data.reportDate)
+        && data.uploadDate is timestamp
+        && data.processingStatus in ['pending', 'processing', 'completed', 'failed']
+        && (!('laboratoryName' in data) || (data.laboratoryName is string && data.laboratoryName.size() <= 120))
+        && (!('patientReference' in data) || (data.patientReference is string && data.patientReference.size() <= 80))
+        && data.overallSummary is string && data.overallSummary.size() <= 3000
+        && data.systemsAffected is list && data.systemsAffected.size() <= 15
+        && data.totalBiomarkers is number && data.totalBiomarkers >= 0
+        && data.flaggedBiomarkers is number && data.flaggedBiomarkers >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportParameter(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'ownerId', 'name', 'value', 'displayValue', 'unit',
+          'referenceRange', 'status', 'confidence', 'sourcePage', 'verificationStatus',
+          'system', 'organTarget', 'clinicalNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'ownerId', 'name', 'abbreviation', 'value', 'displayValue', 'unit',
+          'referenceRange', 'referenceMin', 'referenceMax', 'status', 'confidence', 'sourcePage',
+          'verificationStatus', 'system', 'organTarget', 'clinicalNote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('abbreviation' in data) || (data.abbreviation is string && data.abbreviation.size() <= 20))
+        && (data.value == null || data.value is number)
+        && data.displayValue is string && data.displayValue.size() <= 80
+        && data.unit is string && data.unit.size() <= 40
+        && data.referenceRange is string && data.referenceRange.size() <= 80
+        && (!('referenceMin' in data) || data.referenceMin == null || data.referenceMin is number)
+        && (!('referenceMax' in data) || data.referenceMax == null || data.referenceMax is number)
+        && isValidStatus(data.status)
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && data.sourcePage is number && data.sourcePage >= 1
+        && data.verificationStatus in ['unverified', 'verified', 'flagged']
+        && isValidSystem(data.system)
+        && data.organTarget is string && data.organTarget.size() <= 100
+        && data.clinicalNote is string && data.clinicalNote.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysisResult(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'ownerId', 'totalParameters', 'normalParameters',
+          'highParameters', 'lowParameters', 'unclassifiedParameters', 'aiSummary',
+          'insights', 'followUpRecommendations', 'analyzedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'ownerId', 'totalParameters', 'normalParameters',
+          'highParameters', 'lowParameters', 'unclassifiedParameters', 'aiSummary',
+          'insights', 'followUpRecommendations', 'analyzedAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.totalParameters is number && data.totalParameters >= 0
+        && data.normalParameters is number && data.normalParameters >= 0
+        && data.highParameters is number && data.highParameters >= 0
+        && data.lowParameters is number && data.lowParameters >= 0
+        && data.unclassifiedParameters is number && data.unclassifiedParameters >= 0
+        && data.aiSummary is string && data.aiSummary.size() <= 5000
+        && data.insights is list && data.insights.size() <= 25
+        && data.followUpRecommendations is list && data.followUpRecommendations.size() <= 20
+        && data.analyzedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSession(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'reportId', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'reportId', 'messages', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && (data.reportId == null || (data.reportId is string && data.reportId.size() <= 128))
+        && data.messages is list && data.messages.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules: users Collection
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
+    // ===============================================================
+    // Rules: userPreferences Collection
+    // ===============================================================
+    match /userPreferences/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
+    // ===============================================================
+    // Rules: medicalReports Collection
+    // ===============================================================
+    match /medicalReports/{reportId} {
+      allow read: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == reportId
+        && incoming().get('deletionPending', false) == false
+        && isValidMedicalReport(incoming())
+        && incoming().uploadDate == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && (existing().get('deletionPending', false) == false || incoming().deletionPending == true)
+        && incoming().uploadDate == existing().uploadDate
+        && incoming().updatedAt == request.time
+        && isValidMedicalReport(incoming());
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules: reportParameters Collection
+    // ===============================================================
+    match /reportParameters/{parameterId} {
+      allow read: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && incoming().id == parameterId
+        && ownsParentReport(incoming().reportId)
+        && incoming().ownerId == request.auth.uid
+        && isValidReportParameter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && incoming().id == existing().id
+        && ownsParentReport(incoming().reportId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().reportId == existing().reportId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isValidReportParameter(incoming());
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules: analysisResults Collection
+    // ===============================================================
+    match /analysisResults/{analysisId} {
+      allow read: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && incoming().id == analysisId
+        && ownsParentReport(incoming().reportId)
+        && incoming().ownerId == request.auth.uid
+        && isValidAnalysisResult(incoming())
+        && incoming().analyzedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && incoming().id == existing().id
+        && ownsParentReport(incoming().reportId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().reportId == existing().reportId
+        && incoming().analyzedAt == existing().analyzedAt
+        && incoming().updatedAt == request.time
+        && isValidAnalysisResult(incoming());
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules: activityRecords Collection
+    // ===============================================================
+    match /activityRecords/{activityId} {
+      allow read: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(activityId)
+        && incoming().id == activityId
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['id', 'ownerId', 'activityType', 'timestamp'])
+        && incoming().keys().hasOnly(['id', 'ownerId', 'activityType', 'timestamp', 'metadata'])
+        && incoming().activityType is string
+        && incoming().activityType.size() >= 1
+        && incoming().activityType.size() <= 80
+        && incoming().timestamp == request.time
+        // No sensitive fields allowed in activity records
+        && !incoming().keys().hasAny(['password', 'apiKey', 'secret', 'token'])
+        && (!('metadata' in incoming()) || (
+          incoming().metadata is map
+          && !incoming().metadata.keys().hasAny(['password', 'apiKey', 'secret', 'token'])
+        ));
+      allow update: if false; // Activity records are immutable audit log entries
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules: chatSessions Collection
+    // ===============================================================
+    match /chatSessions/{sessionId} {
+      allow read: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && (incoming().reportId == null || ownsParentReport(incoming().reportId))
+        && incoming().ownerId == request.auth.uid
+        && isValidChatSession(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && (incoming().reportId == null || ownsParentReport(incoming().reportId))
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isValidChatSession(incoming());
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Rules: annotations Collection (Collaborative 3D Pins)
+    // ===============================================================
+    match /annotations/{annotationId} {
+      allow get: if isSignedIn()
+        && isValidId(annotationId)
+        && (existing().visibility == 'shared' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (existing().visibility == 'shared' || existing().authorId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(annotationId)
+        && incoming().authorId == request.auth.uid;
+      allow update: if isSignedIn()
+        && (existing().visibility == 'shared' || existing().authorId == request.auth.uid);
+      allow delete: if isSignedIn()
+        && isValidId(annotationId)
+        && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && incoming().authorId == request.auth.uid;
+        allow update, delete: if isSignedIn() && existing().authorId == request.auth.uid;
+      }
+    }
+  }
+}

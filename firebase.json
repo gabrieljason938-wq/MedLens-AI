@@ -1,0 +1,25 @@
+{
+  "firestore": {
+    "database": "ai-studio-medlensai-5e6e7fbc-c60e-44ec-b9a8-eea19cb734e7",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "edition": "ENTERPRISE",
+    "dataAccessMode": "FIRESTORE_NATIVE"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "MedLens AI",
+        "supportEmail": "support@medlens.ai",
+        "authorizedRedirectUris": [
+          "https://daring-zenith-4g33w.firebaseapp.com/__/auth/handler",
+          "http://localhost"
+        ]
+      }
+    }
+  }
+}

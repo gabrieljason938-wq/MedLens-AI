@@ -1,0 +1,23 @@
+/* Lightweight peripheral motion. Nothing here transforms the medical images. */
+.electric-energy { position:absolute; inset:0; z-index:2; pointer-events:none; user-select:none; color:var(--energy-colour,#00e5ff); opacity:var(--energy-intensity,.6); }
+.electric-energy__halo { position:absolute; inset:7% 0; background:radial-gradient(ellipse at 50% 48%,#008cff1c,transparent 68%); animation:energy-breathe var(--energy-glow-duration,6s) ease-in-out infinite alternate; }
+.electric-energy--heart .electric-energy__halo { background:radial-gradient(ellipse at 58% 60%,#ff244d18,transparent 57%),radial-gradient(ellipse at 40% 45%,#00e5ff1f,transparent 68%); }
+.electric-energy__paths { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.electric-energy__paths path,.electric-energy__paths ellipse { stroke:currentColor; stroke-width:.22; vector-effect:non-scaling-stroke; }
+.electric-energy__paths .electric-energy__track { opacity:.12; stroke-width:.6; }
+.electric-energy__paths .electric-energy__trail { stroke-width:1.2; stroke-linecap:round; stroke-dasharray:8 12 2 78; animation:energy-travel var(--energy-trail-duration,10s) linear infinite; filter:drop-shadow(0 0 3px #00e5ff); }
+.electric-energy__paths .electric-energy__trail--second { stroke:#67e8f9; animation-direction:reverse; animation-delay:-4.7s; stroke-dasharray:5 27 1 67; opacity:.7; }
+.electric-energy__paths .electric-energy__sweep { stroke-width:2; stroke-dasharray:12 88; filter:drop-shadow(0 0 5px #008cff); animation:energy-sweep var(--energy-sweep-duration,13s) ease-in-out infinite; opacity:0; }
+.electric-energy__paths .electric-energy__orbit { stroke:#008cff; stroke-width:.7; opacity:.18; }
+.electric-energy__paths .electric-energy__wave { stroke-width:.7; opacity:0; transform-origin:50% 52%; animation:energy-wave 11s ease-out infinite; animation-delay:-3s; }
+.electric-energy__particle { position:absolute; width:2px; height:2px; background:#67e8f9; border-radius:50%; box-shadow:0 0 7px #00e5ff; opacity:.5; animation:energy-drift var(--particle-duration,12s) ease-in-out infinite alternate; }
+@keyframes energy-breathe { from { opacity:.35; } to { opacity:.85; } }
+@keyframes energy-travel { to { stroke-dashoffset:-100; } }
+@keyframes energy-sweep { 0%,65% { opacity:0; stroke-dashoffset:30; } 75% { opacity:.5; } 95%,100% { opacity:0; stroke-dashoffset:-100; } }
+@keyframes energy-drift { from { transform:translate3d(-2px,7px,0); opacity:.15; } to { transform:translate3d(4px,-9px,0); opacity:.65; } }
+@keyframes energy-wave { 0% { transform:scale(.94); opacity:0; } 20% { opacity:.2; } 80%,100% { transform:scale(1.05); opacity:0; } }
+.electric-energy[data-paused='true'] * { animation-play-state:paused !important; }
+.electric-energy[data-reduced-motion='true'] * { animation:none !important; }
+.electric-energy[data-reduced-motion='true'] :is(.electric-energy__sweep,.electric-energy__wave) { display:none; }
+@media(max-width:767px) { .electric-energy { opacity:calc(var(--energy-intensity,.6) * .6); } .electric-energy__particle:nth-child(n+4),.electric-energy__sweep,.electric-energy__wave { display:none; } }
+@media(prefers-reduced-motion:reduce) { .electric-energy * { animation:none !important; } .electric-energy__sweep,.electric-energy__wave { display:none; } }
