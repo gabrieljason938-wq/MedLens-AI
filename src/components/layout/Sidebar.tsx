@@ -91,14 +91,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         } ${collapsed ? 'w-[72px]' : 'w-64'}`}
       >
         {/* Brand Header */}
-        <div className="flex h-16 items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800/80">
+        <div className={`flex h-16 items-center border-b border-slate-200 dark:border-slate-800/80 ${collapsed ? 'justify-between px-2 gap-1' : 'justify-between px-4'}`}>
           <button
             type="button"
             onClick={() => handleSelect('overview')}
-            className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+            className={`flex items-center gap-2.5 text-left cursor-pointer shrink-0 ${collapsed ? '' : 'min-w-0'}`}
             aria-label={ui("MedLens AI Overview")}
           >
-            <BrandLogo variant={collapsed ? 'icon' : 'lockup'} size="sm" />
+            <BrandLogo variant={collapsed ? 'icon' : 'lockup'} size={collapsed ? 'xs' : 'sm'} />
           </button>
 
           <button

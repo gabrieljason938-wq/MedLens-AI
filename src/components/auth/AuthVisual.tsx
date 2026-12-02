@@ -1,13 +1,13 @@
 import { UiText, ui } from '../../i18n/UiText';
 import React from 'react';
-import { Crosshair } from 'lucide-react';
 import { ElectricEnergyOverlay } from '../visuals/ElectricEnergyOverlay';
+import { BrandLogo } from '../branding/BrandLogo';
 import '../public-facing.css';
 
 /** Static heart artwork; authentication pages create no WebGL context. */
 export const AuthVisual: React.FC = () => (
   <section className="auth-editorial" aria-label={ui("MedLens anatomical heart artwork")}>
-    <div className="auth-editorial__brand"><span className="auth-editorial__mark"><Crosshair size={20} /></span><div><span className="auth-editorial__wordmark"><UiText value={"MedLens"} /><b><UiText value={"AI"} /></b></span><span className="auth-editorial__eyebrow"><UiText value={"HEALTHCARE INTELLIGENCE"} /></span></div></div>
+    <div className="auth-editorial__brand"><BrandLogo variant="icon" size="sm" /><div><span className="auth-editorial__wordmark"><UiText value={"MedLens"} /><b><UiText value={"AI"} /></b></span><span className="auth-editorial__eyebrow"><UiText value={"HEALTHCARE INTELLIGENCE"} /></span></div></div>
     <div className="auth-editorial__intro">
       <p className="auth-editorial__kicker"><UiText value={"A clearer perspective"} /></p>
       <h2><UiText value={"Intelligence Within."} /><br /><span><UiText value={"Clarity Beyond."} /></span></h2>
