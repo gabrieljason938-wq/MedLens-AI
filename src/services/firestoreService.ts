@@ -786,8 +786,15 @@ export async function saveChatSession(
 ): Promise<void> {
   const chatRef = doc(db, CHATS_COL, sessionId);
   try {
-    const existingSnap = await getDoc(chatRef);
-    if (existingSnap.exists()) {
+    let exists = false;
+    try {
+      const existingSnap = await getDoc(chatRef);
+      exists = existingSnap.exists();
+    } catch {
+      // Firestore read rule requires existing().ownerId == uid, which denies getDoc on non-existent docs
+      exists = false;
+    }
+    if (exists) {
       await updateDoc(chatRef, {
         messages,
         updatedAt: serverTimestamp(),

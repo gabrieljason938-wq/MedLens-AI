@@ -510,7 +510,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
         </p>
 
         {/* Key Findings Highlights */}
-        {interpretation && interpretation.keyFindings.length > 0 && (
+        {interpretation && Array.isArray(interpretation.keyFindings) && interpretation.keyFindings.length > 0 && (
           <div className="pt-2">
             <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-cyan-500" />
@@ -855,7 +855,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <UiText value={"All ("} /><UiText value={interpretation?.parameterExplanations.length || 0} />)
+              <UiText value={"All ("} /><UiText value={interpretation?.parameterExplanations?.length || 0} />)
             </button>
             <button
               type="button"

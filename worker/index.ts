@@ -320,10 +320,30 @@ Preserve educational non-diagnostic framing.`;
           });
           const parsed = JSON.parse((text || '{}').trim());
           if (parsed?.executiveSummary && Array.isArray(parsed.parameterExplanations)) {
-            parsed.reportId = reportId;
-            parsed.mode = mode;
-            parsed.generatedAt = new Date().toISOString();
-            return jsonResponse(request, env, { interpretation: parsed });
+            const base = generateDeterministicInterpretation({ ...report, id: reportId }, mode);
+            return jsonResponse(request, env, {
+              interpretation: {
+                ...base,
+                ...parsed,
+                reportId,
+                mode,
+                generatedAt: new Date().toISOString(),
+                keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
+                parameterExplanations:
+                  parsed.parameterExplanations.length > 0
+                    ? parsed.parameterExplanations
+                    : base.parameterExplanations,
+                physicianDiscussionQuestions: Array.isArray(parsed.physicianDiscussionQuestions)
+                  ? parsed.physicianDiscussionQuestions
+                  : base.physicianDiscussionQuestions,
+                reportLimitations: Array.isArray(parsed.reportLimitations)
+                  ? parsed.reportLimitations
+                  : base.reportLimitations,
+                uncertainFindings: Array.isArray(parsed.uncertainFindings)
+                  ? parsed.uncertainFindings
+                  : base.uncertainFindings,
+              },
+            });
           }
         } catch {
           // Deterministic clinical fallback

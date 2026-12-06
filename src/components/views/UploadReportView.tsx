@@ -787,7 +787,11 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setErrorMessage(null)}
+            onClick={() => {
+              setErrorMessage(null);
+              if (stage === 'error') setStage('idle');
+            }}
+            aria-label={ui("Dismiss upload notice")}
             className="p-1 rounded hover:bg-rose-500/20 text-rose-500 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
