@@ -837,12 +837,15 @@ export function extractMedicalParametersFromText(
         extractedRef = 'Not stated in source';
       }
 
-      // Check for explicit flags in valueRegion
+      // Check for explicit flags in valueRegion (never match '/L' inside units like U/L or mIU/L)
       let flag: string | undefined = undefined;
-      const flagRegex = /\b(HIGH|LOW|CRITICAL|CRIT|BORDERLINE|ALERT|NORMAL|H|L)\b|\*/i;
-      const flagMatch = valueRegion.match(flagRegex);
+      const flagSource = unitMatch
+        ? valueRegion.replace(unitMatch[0], ' ')
+        : valueRegion;
+      const flagRegex = /(?:^|\s|\()(HIGH|LOW|CRITICAL|CRIT|BORDERLINE|ALERT|NORMAL|H|L)(?=$|\s|\)|,)|(\*)/i;
+      const flagMatch = flagSource.match(flagRegex);
       if (flagMatch) {
-        flag = flagMatch[1] || flagMatch[0];
+        flag = flagMatch[1] || flagMatch[2];
       }
 
       const bounds = parseReferenceRangeBounds(extractedRef);
@@ -853,7 +856,8 @@ export function extractMedicalParametersFromText(
         flag
       );
 
-      // Cross-check order of magnitude against reference bounds without fabricating or altering values
+      // Cross-check order of magnitude against both parsed & clinical default reference bounds
+      // without fabricating or altering the extracted values
       const checkMax = bounds.max ?? bio.defaultMax ?? null;
       const checkMin = bounds.min ?? bio.defaultMin ?? null;
       let verificationNote = '';
@@ -861,6 +865,8 @@ export function extractMedicalParametersFromText(
         extractedValue !== null &&
         ((checkMax !== null && checkMax > 0 && extractedValue > checkMax * 4) ||
           (checkMin !== null && checkMin > 0 && extractedValue < checkMin * 0.2) ||
+          (bio.defaultMax !== undefined && bio.defaultMax > 0 && extractedValue > bio.defaultMax * 4) ||
+          (bio.defaultMin !== undefined && bio.defaultMin > 0 && extractedValue < bio.defaultMin * 0.2) ||
           (bounds.min !== null && bounds.max !== null && bounds.min > bounds.max))
       ) {
         confidence = Math.min(confidence, 60);
