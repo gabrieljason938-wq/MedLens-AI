@@ -40,8 +40,8 @@ Set via `npx wrangler secret put <NAME>` or Cloudflare Dashboard -> **Workers & 
 - `GOOGLE_CLOUD_TTS_API_KEY` *(Optional fallback for Google Cloud Text-to-Speech)*
 
 ## Post-Deploy Firebase Setup
-1. Copy your deployed Workers URL (e.g. `https://medlens-ai.<subdomain>.workers.dev`).
-2. In **Firebase Console -> Authentication -> Settings -> Authorized domains**, add that exact `.workers.dev` (or custom) domain so Google Sign-In works in production.
+1. Production Worker URL: `https://medlens-ai.medlenscloud.workers.dev`
+2. In **Firebase Console -> Authentication -> Settings -> Authorized domains**, ensure `medlens-ai.medlenscloud.workers.dev` is listed so Google Sign-In works in production.
 
 ## Multilingual Speech Hosting Note
 Cloudflare Workers cannot run local PyTorch/GPU inference (`services/tts/`). For `ta-IN`, `hi-IN`, `te-IN`, and `ml-IN` neural audio in production without OS browser voice packs, host `services/tts/` separately (e.g. Docker container with `app.py`) and configure `TTS_SERVICE_URL` + `TTS_SERVICE_TOKEN`, or configure `GOOGLE_CLOUD_TTS_API_KEY`. Browser `SpeechSynthesis` remains an automatic fallback where supported.
