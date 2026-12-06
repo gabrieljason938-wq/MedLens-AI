@@ -329,9 +329,24 @@ Preserve educational non-diagnostic framing.`;
                 mode,
                 generatedAt: new Date().toISOString(),
                 keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
+                generalHealthEducation: Array.isArray(parsed.generalHealthEducation)
+                  ? parsed.generalHealthEducation
+                  : base.generalHealthEducation,
                 parameterExplanations:
                   parsed.parameterExplanations.length > 0
-                    ? parsed.parameterExplanations
+                    ? parsed.parameterExplanations.map((p: any, idx: number) => {
+                        const fallbackParam =
+                          base.parameterExplanations.find(
+                            (b) => b.parameterName.toLowerCase() === String(p?.parameterName || '').toLowerCase()
+                          ) || base.parameterExplanations[idx];
+                        return {
+                          ...(fallbackParam || {}),
+                          ...p,
+                          influencingFactors: Array.isArray(p?.influencingFactors)
+                            ? p.influencingFactors
+                            : fallbackParam?.influencingFactors || [],
+                        };
+                      })
                     : base.parameterExplanations,
                 physicianDiscussionQuestions: Array.isArray(parsed.physicianDiscussionQuestions)
                   ? parsed.physicianDiscussionQuestions

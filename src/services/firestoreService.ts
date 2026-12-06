@@ -794,17 +794,18 @@ export async function saveChatSession(
       // Firestore read rule requires existing().ownerId == uid, which denies getDoc on non-existent docs
       exists = false;
     }
+    const cleanMessages = JSON.parse(JSON.stringify(messages || []));
     if (exists) {
       await updateDoc(chatRef, {
-        messages,
+        messages: cleanMessages,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(chatRef, {
         id: sessionId,
         ownerId: userId,
-        reportId,
-        messages,
+        reportId: reportId ?? null,
+        messages: cleanMessages,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

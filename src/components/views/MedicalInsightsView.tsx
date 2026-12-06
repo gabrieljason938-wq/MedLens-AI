@@ -1135,7 +1135,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-          {interpretation?.generalHealthEducation.map((edu, idx) => (
+          {(Array.isArray(interpretation?.generalHealthEducation) ? interpretation.generalHealthEducation : []).map((edu, idx) => (
             <div
               key={idx}
               className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#070C18] space-y-2.5"
@@ -1224,7 +1224,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
           <UiText value={"Check off the questions you would like to ask your physician during your upcoming appointment:"} /></p>
 
         <div className="space-y-2.5 pt-1">
-          {interpretation?.physicianDiscussionQuestions.map((item, idx) => {
+          {(Array.isArray(interpretation?.physicianDiscussionQuestions) ? interpretation.physicianDiscussionQuestions : []).map((item, idx) => {
             const isChecked = checkedQuestions.has(item.question);
             return (
               <div
@@ -1283,7 +1283,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
 
         {/* 4 Core Report Limitations */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          {interpretation?.reportLimitations.map((limitation, idx) => (
+          {(Array.isArray(interpretation?.reportLimitations) ? interpretation.reportLimitations : []).map((limitation, idx) => (
             <div
               key={idx}
               className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#070C18] flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300"
@@ -1300,7 +1300,7 @@ export const MedicalInsightsView: React.FC<MedicalInsightsViewProps> = ({
             <Info className="w-3.5 h-3.5 text-cyan-500" />
             <UiText value={"Extraction Observations & Reference Range Status"} /></h3>
           <ul className="space-y-1.5">
-            {interpretation?.uncertainFindings.map((finding, idx) => (
+            {(Array.isArray(interpretation?.uncertainFindings) ? interpretation.uncertainFindings : []).map((finding, idx) => (
               <li
                 key={idx}
                 className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400"
