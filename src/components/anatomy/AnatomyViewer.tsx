@@ -2770,7 +2770,7 @@ export const AnatomyViewer: React.FC<AnatomyViewerProps> = ({
 
       {/* Organ Inspection Card (Desktop floating HUD / Mobile Bottom Sheet) */}
       {activeOrgan && (
-        <div className="fixed md:absolute inset-x-0 md:inset-x-auto bottom-0 md:bottom-auto md:top-3 md:left-3 z-40 md:z-20 w-full md:w-96 max-w-full md:max-w-[calc(100%-24px)] md:max-h-[calc(100%-24px)] overflow-y-auto rounded-t-2xl md:rounded-xl border-t md:border border-cyan-500/50 bg-white/98 dark:bg-[#0B1222]/98 p-3.5 sm:p-4 shadow-2xl md:shadow-xl pb-safe">
+        <div className="fixed md:absolute inset-x-0 md:inset-x-auto bottom-0 md:bottom-auto md:top-14 md:left-3 z-40 md:z-20 w-full md:w-72 lg:w-80 xl:w-96 max-w-full md:max-w-[calc(50%-18px)] md:max-h-[calc(100%-7.5rem)] overflow-y-auto rounded-t-2xl md:rounded-xl border-t md:border border-cyan-500/50 bg-white/98 dark:bg-[#0B1222]/98 p-3.5 sm:p-4 shadow-2xl md:shadow-xl pb-safe">
           <button
             type="button"
             onClick={() => setOrganSheetExpanded((v) => !v)}
@@ -3058,7 +3058,7 @@ export const AnatomyViewer: React.FC<AnatomyViewerProps> = ({
 
       {/* Layers Drawer */}
       {layersDrawerOpen && manifest && (
-        <div className="absolute top-14 right-3 z-30 w-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/98 dark:bg-[#0B1222]/98 p-3.5 shadow-lg">
+        <div className="absolute top-14 right-3 z-30 w-64 sm:w-72 max-w-[calc(100%-24px)] md:max-w-[calc(50%-18px)] max-h-[45dvh] md:max-h-[calc(100%-7.5rem)] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white/98 dark:bg-[#0B1222]/98 p-3.5 shadow-lg">
           <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
               <Sliders className="w-3.5 h-3.5 text-cyan-500" />

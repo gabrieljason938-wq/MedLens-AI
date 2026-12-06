@@ -358,16 +358,17 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
           setStageStatus('Scanned document detected. Rendering high-res page for OCR...');
           setStagePercent(50);
 
-          const canvas = await renderPdfPageToCanvas(pdfDoc, 1, 2.0);
+          const canvas = await renderPdfPageToCanvas(pdfDoc, 1, 2.5);
           if (abortControllerRef.current) return;
 
-          setStageStatus('Applying clinical image preprocessing (contrast, binarization, noise filter)...');
+          setStageStatus('Applying clinical image preprocessing (high-DPI grayscale & contrast)...');
           setStagePercent(60);
           const preprocessed = await preprocessMedicalImage(canvas, {
-            contrast: 35,
+            contrast: 20,
             grayscale: true,
-            noiseReduction: true,
-            binarize: true,
+            noiseReduction: false,
+            binarize: false,
+            targetDpi: 300,
           });
           setPreprocessedUrl(preprocessed.dataUrl);
 
@@ -397,13 +398,13 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
         const imgElem = await loadImageElement(file);
         if (abortControllerRef.current) return;
 
-        setStageStatus('Executing adaptive Otsu binarization and median noise reduction...');
+        setStageStatus('Enhancing image contrast at 300 DPI while preserving decimal punctuation...');
         setStagePercent(45);
         const preprocessed = await preprocessMedicalImage(imgElem, {
-          contrast: 35,
+          contrast: 20,
           grayscale: true,
-          noiseReduction: true,
-          binarize: true,
+          noiseReduction: false,
+          binarize: false,
           targetDpi: 300,
         });
         setPreprocessedUrl(preprocessed.dataUrl);
@@ -528,6 +529,10 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
           const num = parseFloat(updates.displayValue);
           updated.value = isNaN(num) ? null : num;
         }
+        if (updates.displayValue !== undefined || updates.referenceRange !== undefined || updates.unit !== undefined) {
+          updated.requiresVerification = false;
+          updated.confidence = Math.max(updated.confidence, 95);
+        }
         return updated;
       })
     );
@@ -565,6 +570,14 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
     if (!aiConsentGiven) {
       setErrorMessage(
         'Please confirm consent to analyze your medical results before saving your report.'
+      );
+      return;
+    }
+
+    const unverifiedCount = draftParams.filter((p) => p.requiresVerification).length;
+    if (unverifiedCount > 0) {
+      setErrorMessage(
+        `Please review and verify ${unverifiedCount} uncertain parameter(s) highlighted in amber against your source document before saving or generating medical interpretations.`
       );
       return;
     }
@@ -1370,9 +1383,15 @@ export const UploadReportView: React.FC<UploadReportViewProps> = ({
                         {/* Confidence Indicator */}
                         <div className="flex items-center gap-1.5 shrink-0">
                           {p.requiresVerification ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateParam(p.id, { requiresVerification: false, confidence: 95 })}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 border border-amber-500/30 cursor-pointer"
+                              title={ui("Click to confirm this value matches the source document")}
+                            >
                               <AlertTriangle className="w-3 h-3" />
-                              <UiText value={"Review"} /></span>
+                              <UiText value={"Verify"} />
+                            </button>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                               <UiText value={p.confidence} /><UiText value={"% High"} /></span>

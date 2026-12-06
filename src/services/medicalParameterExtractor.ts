@@ -783,9 +783,9 @@ export function extractMedicalParametersFromText(
       let confidence = 95;
       let requiresVerification = false;
 
-      // Extract numeric value from valueRegion
+      // Extract numeric value from valueRegion (preserving decimals and negative signs)
       const numberMatches = Array.from(
-        valueRegion.matchAll(/(?:^|\s|:)(<|>|<=|>=)?\s*([0-9]+(?:\.[0-9]+)?)(?=\s|$|,|;|%)/g)
+        valueRegion.matchAll(/(?:^|\s|:)(<|>|<=|>=)?\s*(-?[0-9]+(?:\.[0-9]+)?)(?=\s|$|,|;|%)/g)
       );
 
       let extractedValue: number | null = null;
@@ -828,8 +828,11 @@ export function extractMedicalParametersFromText(
       if (refMatch) {
         extractedRef = refMatch[1].trim();
       } else if (bio.defaultReference) {
-        confidence -= 10;
+        confidence -= 15;
         extractedRef = bio.defaultReference;
+        if (engine === 'tesseract_ocr') {
+          requiresVerification = true;
+        }
       } else {
         extractedRef = 'Not stated in source';
       }
@@ -850,6 +853,21 @@ export function extractMedicalParametersFromText(
         flag
       );
 
+      // Cross-check order of magnitude against reference bounds without fabricating or altering values
+      const checkMax = bounds.max ?? bio.defaultMax ?? null;
+      const checkMin = bounds.min ?? bio.defaultMin ?? null;
+      let verificationNote = '';
+      if (
+        extractedValue !== null &&
+        ((checkMax !== null && checkMax > 0 && extractedValue > checkMax * 4) ||
+          (checkMin !== null && checkMin > 0 && extractedValue < checkMin * 0.2) ||
+          (bounds.min !== null && bounds.max !== null && bounds.min > bounds.max))
+      ) {
+        confidence = Math.min(confidence, 60);
+        requiresVerification = true;
+        verificationNote = 'Verify decimal point and value against source document. ';
+      }
+
       if (confidence < 75 || extractedValue === null) {
         requiresVerification = true;
       }
@@ -867,7 +885,7 @@ export function extractMedicalParametersFromText(
         status,
         system: bio.system,
         organTarget: bio.organTarget,
-        clinicalNote: bio.clinicalNote,
+        clinicalNote: `${verificationNote}${bio.clinicalNote}`,
         confidence,
         requiresVerification,
         sourcePage: currentPage,
