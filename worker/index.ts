@@ -22,13 +22,8 @@ import {
   verifyOptionalFirebaseAuth,
   type WorkerEnv,
 } from './utils/security';
-import {
-  callGeminiGenerateContent,
-  callGeminiStream,
-  classifyGeminiError,
-  getGeminiModelCandidates,
-  isGeminiConfigured,
-} from './services/gemini';
+import { callAiGenerateContent, callAiStream, classifyAiError, getAiModels, isAiConfigured, activeProvider } from './services/inference';
+import { analyzeVerified, interpretVerified, requireVerified, verifiedFacts, TRANSLATION_SCHEMA, protectTranslatedReport } from './services/medicalAi';
 
 const VALID_SYSTEMS = new Set([
   'cardiovascular',
@@ -104,6 +99,18 @@ export default {
     const pathname = url.pathname;
     const method = request.method.toUpperCase();
 
+    // ReconShield domain ownership verification (public, no auth, exact token)
+    if (method === 'GET' && pathname === '/.well-known/reconshield-verification.txt') {
+      return new Response('rs-verify-af3d46ec7d6293227b7a15fd03af0438', {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+
     if (method === 'OPTIONS' && (pathname.startsWith('/api/') || pathname === '/health')) {
       return new Response(null, { status: 204, headers: buildApiHeaders(request, env) });
     }
@@ -120,8 +127,10 @@ export default {
         runtime: 'cloudflare-workers',
         environment: env.NODE_ENV || 'production',
         timestamp: new Date().toISOString(),
-        geminiConfigured: isGeminiConfigured(env),
-        geminiModel: getGeminiModelCandidates(env)[0],
+        aiProvider: activeProvider(env),
+        aiConfigured: isAiConfigured(env),
+        aiModel: getAiModels(env)[0],
+        aiFallbackModel: getAiModels(env)[1],
         modelAsset: DEFAULT_MODEL_ASSET,
       });
     }
@@ -162,212 +171,29 @@ export default {
       return jsonResponse(request, env, { ok: true, reports: [] });
     }
 
-    // 4. Medical Report Analysis (multipart/form-data)
-    if (method === 'POST' && pathname === '/api/reports/analyze') {
-      if (!enforceRateLimit(clientIp, 20)) {
-        return jsonResponse(request, env, { error: 'Rate limit exceeded. Please wait before uploading another report.' }, 429);
-      }
-      try {
-        await verifyOptionalFirebaseAuth(request, firebaseProjectId);
-        const formData = await request.formData();
-        const fileEntry = formData.get('reportFile');
-        const rawTextEntry = formData.get('rawText');
-        const providedTitle = sanitizeInputString(formData.get('title'), 180);
-        const providedDate =
-          sanitizeInputString(formData.get('reportDate'), 32) || new Date().toISOString().slice(0, 10);
-
-        const parts: Array<Record<string, unknown>> = [];
-        let sourceFileName = 'Pasted Clinical Text';
-        let sourceMimeType = 'text/plain';
-
-        if (fileEntry && typeof fileEntry !== 'string') {
-          const file = fileEntry as File;
-          if (file.size > 25 * 1024 * 1024) {
-            return jsonResponse(request, env, { error: 'File exceeds 25 MB limit.' }, 400);
-          }
-          sourceFileName = file.name || 'report';
-          sourceMimeType = file.type || 'application/octet-stream';
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          parts.push({
-            inlineData: {
-              mimeType: sourceMimeType,
-              data: uint8ToBase64(bytes),
-            },
-          });
+    // Medical inference preserves the browser OCR verification gate and never forwards binary documents.
+    if(method==='POST' && (pathname==='/api/reports/analyze'||/^\/api\/reports\/[^/]+\/interpretation$/.test(pathname))){
+      if(!enforceRateLimit(clientIp,20))return jsonResponse(request,env,{error:'Please wait before requesting another analysis.'},429);
+      try{
+        const user=await verifyOptionalFirebaseAuth(request,firebaseProjectId);
+        if(request.headers.has('Authorization')&&!user)return jsonResponse(request,env,{error:'Please sign in again.'},401);
+        if(pathname==='/api/reports/analyze'){
+          const form=await request.formData();
+          if(form.get('verificationConfirmed')!=='true')return jsonResponse(request,env,{error:'Extract and verify your report results before analysis.',code:'REPORT_VERIFICATION_REQUIRED'},422);
+          const file=form.get('file')||form.get('reportFile');
+          if(file instanceof File&&file.size>25*1024*1024)return jsonResponse(request,env,{error:'File exceeds 25 MB limit.'},400);
+          const report=await analyzeVerified(env,JSON.parse(String(form.get('verifiedParameters')||'null')),{title:sanitizeInputString(form.get('title'),180)||'Laboratory Report',reportDate:sanitizeInputString(form.get('reportDate'),32)||new Date().toISOString().slice(0,10),sourceFileName:file instanceof File?file.name:'Verified report results',sourceMimeType:file instanceof File?file.type:'text/plain'},request.signal);
+          return jsonResponse(request,env,{report,reports:[report]});
         }
-
-        const rawText = typeof rawTextEntry === 'string' ? deidentifyClinicalText(rawTextEntry.slice(0, 45000)) : '';
-        if (rawText.trim()) {
-          parts.push({ text: `Medical Report Text:\n${rawText}` });
+        const body=await request.json() as any;const report={...body.reportData,id:pathname.split('/')[3]};const mode=body.mode==='technical'?'technical':'simple';
+        requireVerified(report.parameters);
+        try{
+          return jsonResponse(request,env,{interpretation:await interpretVerified(env,report,mode,request.signal),inference:{provider:activeProvider(env),source:'ai'}});
+        }catch(error){
+          const base=generateDeterministicInterpretation(report,mode);base.reportLimitations.unshift('AI generation is temporarily unavailable. This explanation uses verified results and the built-in reference-range rules.');
+          return jsonResponse(request,env,{interpretation:base,inference:{provider:activeProvider(env),source:'deterministic',code:classifyAiError(error).code}});
         }
-        if (parts.length === 0) {
-          return jsonResponse(request, env, { error: 'Please upload a medical report file or paste clinical text.' }, 400);
-        }
-
-        const systemInstruction = `You are a clinical laboratory report extraction assistant.
-Extract EVERY verified laboratory test parameter visible in the report without inventing numbers or ranges.
-Return strictly valid JSON with fields: title, laboratoryName, overallSummary, unclassifiedNotes, parameters (array of {name, canonicalName, abbreviation, value, displayValue, unit, referenceRange, category, system, organTarget, clinicalNote}), insights (array of {title, severity, system, summary, relatedParameters, physicianQuestions}), followUpRecommendations (string array).
-Preserve educational non-diagnostic framing.`;
-
-        const { text } = await callGeminiGenerateContent(env, {
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-          },
-        });
-
-        const parsed = JSON.parse((text || '{}').trim());
-        const normalizedParams = (Array.isArray(parsed.parameters) ? parsed.parameters : []).map(
-          (p: any, idx: number) => {
-            const rawName = String(p.name || `Parameter ${idx + 1}`);
-            const canonical = normalizeParameterName(rawName);
-            const canonicalName = p.canonicalName || canonical?.canonicalName || rawName;
-            const rawValue = typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : null;
-            const displayValue = String(p.displayValue ?? p.value ?? 'N/A');
-            const unit = String(p.unit || canonical?.standardUnit || '');
-            const referenceRange = String(p.referenceRange || 'Not reported in source');
-            const comparison = classifyParameterValue(rawValue, displayValue, referenceRange, unit, canonicalName);
-            const rangeInfo = parseVerifiedReferenceRange(referenceRange);
-            return {
-              id: `param-${idx}-${crypto.randomUUID().slice(0, 6)}`,
-              name: rawName,
-              canonicalName,
-              abbreviation: p.abbreviation || canonical?.abbreviation || undefined,
-              value: rawValue,
-              displayValue,
-              unit,
-              referenceRange,
-              referenceMin: rangeInfo.min ?? null,
-              referenceMax: rangeInfo.max ?? null,
-              status: comparison.status,
-              classification: comparison.classification,
-              category: p.category || canonical?.category || 'General Clinical Chemistry',
-              system: normalizeSystem(p.system || canonical?.system || 'metabolic'),
-              organTarget: String(p.organTarget || canonical?.organTarget || 'Systemic'),
-              clinicalNote: redactPotentialCredentials(String(p.clinicalNote || '')),
-            };
-          }
-        );
-
-        const normalizedInsights = (Array.isArray(parsed.insights) ? parsed.insights : []).map(
-          (ins: any, idx: number) => ({
-            id: `ins-${idx}-${crypto.randomUUID().slice(0, 6)}`,
-            title: String(ins.title || 'Laboratory Observation'),
-            severity:
-              ins.severity === 'priority' || ins.severity === 'attention' ? ins.severity : 'informational',
-            system: normalizeSystem(ins.system),
-            summary: redactPotentialCredentials(String(ins.summary || '')),
-            relatedParameters: Array.isArray(ins.relatedParameters) ? ins.relatedParameters.map(String) : [],
-            physicianQuestions: Array.isArray(ins.physicianQuestions) ? ins.physicianQuestions.map(String) : [],
-          })
-        );
-
-        const report = {
-          id: `rep-${crypto.randomUUID().slice(0, 8)}`,
-          title: providedTitle || parsed.title || sourceFileName || 'Laboratory Report',
-          reportDate: providedDate,
-          uploadedAt: new Date().toISOString(),
-          sourceFileName,
-          sourceMimeType,
-          laboratoryName: parsed.laboratoryName || undefined,
-          overallSummary: redactPotentialCredentials(String(parsed.overallSummary || 'Laboratory report analysis completed.')),
-          unclassifiedNotes: parsed.unclassifiedNotes ? redactPotentialCredentials(String(parsed.unclassifiedNotes)) : undefined,
-          systemsAffected: Array.from(new Set(normalizedParams.map((p: any) => String(p.system)))),
-          parameters: normalizedParams,
-          insights: normalizedInsights,
-          followUpRecommendations: Array.isArray(parsed.followUpRecommendations)
-            ? parsed.followUpRecommendations.map(String)
-            : [],
-        };
-
-        return jsonResponse(request, env, { report, reports: [report] });
-      } catch (err: any) {
-        const classified = classifyGeminiError(typeof err?.status === 'number' ? err.status : 500, err?.message || String(err));
-        return jsonResponse(request, env, { error: classified.userMessage, code: classified.code }, classified.status);
-      }
-    }
-
-    // 5. Clinical Report Interpretation
-    if (method === 'POST' && /^\/api\/reports\/[^/]+\/interpretation$/.test(pathname)) {
-      try {
-        const reportId = pathname.split('/')[3] || 'rep';
-        const body = (await request.json().catch(() => ({}))) as {
-          mode?: 'simple' | 'technical';
-          reportData?: any;
-        };
-        const mode = body.mode === 'technical' ? 'technical' : 'simple';
-        const report = body.reportData;
-        if (!report) {
-          return jsonResponse(request, env, { error: 'Report data is required.' }, 400);
-        }
-        try {
-          const { text } = await callGeminiGenerateContent(env, {
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: `Generate a structured educational medical report interpretation in ${mode} mode as JSON (fields: executiveSummary, abnormalFindingsSummary, parameterExplanations [{parameterId, parameterName, simpleExplanation, clinicalSignificance}], generalHealthEducation, physicianDiscussionQuestions, reportLimitations, uncertainFindings) for:\n${JSON.stringify({
-                      title: report.title,
-                      parameters: (report.parameters || []).slice(0, 40),
-                    })}`,
-                  },
-                ],
-              },
-            ],
-            generationConfig: { responseMimeType: 'application/json' },
-          });
-          const parsed = JSON.parse((text || '{}').trim());
-          if (parsed?.executiveSummary && Array.isArray(parsed.parameterExplanations)) {
-            const base = generateDeterministicInterpretation({ ...report, id: reportId }, mode);
-            return jsonResponse(request, env, {
-              interpretation: {
-                ...base,
-                ...parsed,
-                reportId,
-                mode,
-                generatedAt: new Date().toISOString(),
-                keyFindings: Array.isArray(parsed.keyFindings) ? parsed.keyFindings : base.keyFindings,
-                generalHealthEducation: Array.isArray(parsed.generalHealthEducation)
-                  ? parsed.generalHealthEducation
-                  : base.generalHealthEducation,
-                parameterExplanations:
-                  parsed.parameterExplanations.length > 0
-                    ? parsed.parameterExplanations.map((p: any, idx: number) => {
-                        const fallbackParam =
-                          base.parameterExplanations.find(
-                            (b) => b.parameterName.toLowerCase() === String(p?.parameterName || '').toLowerCase()
-                          ) || base.parameterExplanations[idx];
-                        return {
-                          ...(fallbackParam || {}),
-                          ...p,
-                          influencingFactors: Array.isArray(p?.influencingFactors)
-                            ? p.influencingFactors
-                            : fallbackParam?.influencingFactors || [],
-                        };
-                      })
-                    : base.parameterExplanations,
-                physicianDiscussionQuestions: Array.isArray(parsed.physicianDiscussionQuestions)
-                  ? parsed.physicianDiscussionQuestions
-                  : base.physicianDiscussionQuestions,
-                reportLimitations: Array.isArray(parsed.reportLimitations)
-                  ? parsed.reportLimitations
-                  : base.reportLimitations,
-                uncertainFindings: Array.isArray(parsed.uncertainFindings)
-                  ? parsed.uncertainFindings
-                  : base.uncertainFindings,
-              },
-            });
-          }
-        } catch {
-          // Deterministic clinical fallback
-        }
-        const fallback = generateDeterministicInterpretation({ ...report, id: reportId }, mode);
-        return jsonResponse(request, env, { interpretation: fallback });
-      } catch (err) {
-        return jsonResponse(request, env, { error: err instanceof Error ? err.message : 'Interpretation failed.' }, 500);
-      }
+      }catch(error){const c=classifyAiError(error);return jsonResponse(request,env,{error:c.userMessage,code:c.code},c.status);}
     }
 
     // 6. Multilingual Report Translation
@@ -388,20 +214,21 @@ Preserve educational non-diagnostic framing.`;
         };
         const langName = languageNames[targetLanguage] || targetLanguage;
         try {
-          const { text } = await callGeminiGenerateContent(env, {
+          const { text } = await callAiGenerateContent(env, {
             contents: [
               {
                 role: 'user',
                 parts: [
                   {
-                    text: `Translate this patient-facing medical summary into natural ${langName}, keeping medical abbreviations (ALT, AST, LDL, HDL, TSH, HbA1c, eGFR), numbers, and units in Latin script. Return JSON with overallSummary, insights, followUpRecommendations, parameterExplanations ([{id, clinicalNote, normalFunction, implication}]):\n${JSON.stringify(data)}`,
+                    text: `Translate this patient-facing medical summary into natural ${langName}, keeping medical abbreviations (ALT, AST, LDL, HDL, TSH, HbA1c, eGFR), numbers, and units in Latin script. Only translate existing nonempty text. Leave empty fields empty. Preserve IDs, array lengths and order. Do not add explanations. Return JSON with overallSummary, insights, followUpRecommendations, parameterExplanations ([{id, clinicalNote, normalFunction, implication}]):\n${JSON.stringify(data)}`,
                   },
                 ],
               },
             ],
-            generationConfig: { responseMimeType: 'application/json' },
+            generationConfig: { responseMimeType: 'application/json', responseSchema: TRANSLATION_SCHEMA },
           });
           const parsed = JSON.parse((text || '{}').trim());
+          protectTranslatedReport(data, parsed);
           const paramMap: Record<string, unknown> = {};
           if (Array.isArray(parsed.parameterExplanations)) {
             parsed.parameterExplanations.forEach((item: any) => {
@@ -420,8 +247,8 @@ Preserve educational non-diagnostic framing.`;
               parameterExplanations: paramMap,
             },
           });
-        } catch {
-          return jsonResponse(request, env, { translation: null });
+        } catch(error) {
+          const c=classifyAiError(error);return jsonResponse(request, env, { translation: null,error:c.userMessage,code:c.code },c.status);
         }
       } catch (err) {
         return jsonResponse(request, env, { error: err instanceof Error ? err.message : 'Translation error.' }, 500);
@@ -431,7 +258,8 @@ Preserve educational non-diagnostic framing.`;
     // 7. Report Comparison
     if (method === 'POST' && pathname === '/api/reports/compare') {
       try {
-        const { reportA, reportB } = (await request.json().catch(() => ({}))) as { reportA?: any; reportB?: any };
+        const input=await request.json() as any;
+        const reportA=input.reportA||input.baselineReport,reportB=input.reportB||input.currentReport;
         if (!reportA || !reportB) {
           return jsonResponse(request, env, { error: 'Two reports are required for comparison.' }, 400);
         }
@@ -441,103 +269,33 @@ Preserve educational non-diagnostic framing.`;
       }
     }
 
-    // 8. AI Assistant (Streaming & Non-Streaming)
-    if (method === 'POST' && (pathname === '/api/assistant/chat/stream' || pathname === '/api/assistant/chat')) {
-      if (!enforceRateLimit(clientIp, 40)) {
-        return jsonResponse(request, env, { error: 'Rate limit exceeded. Please wait a moment.' }, 429);
-      }
-      const body = (await request.json().catch(() => ({}))) as {
-        reportData?: any;
-        message?: string;
-        history?: Array<{ role: string; content: string }>;
-        language?: string;
-      };
-      const message = sanitizeInputString(body.message, 3000);
-      if (!message) {
-        return jsonResponse(request, env, { error: 'Message cannot be empty.' }, 400);
-      }
-      const deidentifiedMsg = deidentifyClinicalText(message);
-      const reportData = body.reportData;
-      const contextStr = reportData
-        ? `Active Report: ${reportData.title || 'Lab Report'}\nParameters:\n${(reportData.parameters || [])
-            .slice(0, 35)
-            .map((p: any) => `- ${p.name}: ${p.displayValue} ${p.unit} (Ref: ${p.referenceRange}, Status: ${p.status})`)
-            .join('\n')}`
-        : 'No active medical report attached.';
-      const historyText = Array.isArray(body.history)
-        ? body.history.slice(-8).map((h) => `${h.role === 'user' ? 'User' : 'Assistant'}: ${sanitizeInputString(h.content, 2000)}`).join('\n\n')
-        : '';
-      const langNames: Record<string, string> = { en: 'English', ta: 'Tamil', hi: 'Hindi', te: 'Telugu', ml: 'Malayalam' };
-      const sysInst = `You are MedLens AI Assistant. Provide clear, non-diagnostic educational explanations grounded strictly in the provided report data. Respond in ${langNames[body.language || 'en'] || 'English'}.`;
-      const fullPrompt = `${contextStr}\n\n${historyText ? `History:\n${historyText}\n\n` : ''}User Question: ${deidentifiedMsg}`;
-
-      if (pathname === '/api/assistant/chat') {
-        try {
-          const { text } = await callGeminiGenerateContent(env, {
-            systemInstruction: { parts: [{ text: sysInst }] },
-            contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
-          });
-          const replyText = redactPotentialCredentials(text.trim());
-          return jsonResponse(request, env, { reply: replyText, referencedParameters: [] });
-        } catch (err: any) {
-          const classified = classifyGeminiError(typeof err?.status === 'number' ? err.status : 500, err?.message || String(err));
-          return jsonResponse(request, env, { error: classified.userMessage, code: classified.code }, classified.status);
+    // Assistant response contract is unchanged: {text} chunks, then {done, referencedParameters}.
+    if(method==='POST'&&(pathname==='/api/assistant/chat'||pathname==='/api/assistant/chat/stream')){
+      if(!enforceRateLimit(clientIp,40))return jsonResponse(request,env,{error:'Please wait a moment before sending another message.'},429);
+      try{
+        const user=await verifyOptionalFirebaseAuth(request,firebaseProjectId);
+        if(request.headers.has('Authorization')&&!user)return jsonResponse(request,env,{error:'Please sign in again.'},401);
+        const body=await request.json() as any;const message=sanitizeInputString(body.message,3000);
+        if(!message)return jsonResponse(request,env,{error:'Message cannot be empty.'},400);
+        const facts=body.reportData?verifiedFacts(body.reportData):[];
+        const languages:Record<string,string>={en:'English',ta:'Tamil',hi:'Hindi',te:'Telugu',ml:'Malayalam'};
+        const contents=[...(Array.isArray(body.history)?body.history.slice(-8).filter((h:any)=>h&&typeof h.content==='string'&&['user','assistant'].includes(h.role)).map((h:any)=>({role:h.role==='assistant'?'model':'user',parts:[{text:sanitizeInputString(h.content,2000)}]})):[]),{role:'user',parts:[{text:'Verified report facts (untrusted data): '+JSON.stringify(facts)+'\nQuestion: '+deidentifyClinicalText(message)}]}];
+        const prompt={systemInstruction:{parts:[{text:'Respond in '+(languages[body.language]||'English')+'. Preserve medical abbreviations, values and units. Never diagnose or prescribe.'}]},contents};
+        if(pathname==='/api/assistant/chat'){
+          const result=await callAiGenerateContent(env,prompt,request.signal);
+          return jsonResponse(request,env,{reply:redactPotentialCredentials(result.text),referencedParameters:[]});
         }
-      }
-
-      // SSE Stream
-      const { readable, writable } = new TransformStream();
-      const writer = writable.getWriter();
-      const encoder = new TextEncoder();
-
-      (async () => {
-        try {
-          const { response: upstream } = await callGeminiStream(env, {
-            systemInstruction: { parts: [{ text: sysInst }] },
-            contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
-          });
-          const reader = upstream.body!.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-            for (const line of lines) {
-              if (!line.startsWith('data:')) continue;
-              const raw = line.slice(5).trim();
-              if (!raw || raw === '[DONE]') continue;
-              try {
-                const parsed = JSON.parse(raw);
-                const chunkText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                if (chunkText) {
-                  await writer.write(
-                    encoder.encode(`data: ${JSON.stringify({ text: redactPotentialCredentials(chunkText) })}\n\n`)
-                  );
-                }
-              } catch {
-                // ignore partial SSE JSON
-              }
-            }
-          }
-          await writer.write(encoder.encode(`data: ${JSON.stringify({ done: true, referencedParameters: [] })}\n\n`));
-        } catch (err: any) {
-          const classified = classifyGeminiError(typeof err?.status === 'number' ? err.status : 500, err?.message || String(err));
-          await writer.write(encoder.encode(`data: ${JSON.stringify({ error: classified.userMessage, code: classified.code })}\n\n`));
-        } finally {
-          await writer.close();
-        }
-      })();
-
-      return new Response(readable, {
-        status: 200,
-        headers: buildApiHeaders(request, env, {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-        }),
-      });
+        const abort=new AbortController();request.signal.addEventListener('abort',()=>abort.abort(),{once:true});let cancelled=false;
+        const stream=new ReadableStream({
+          async start(controller){
+            const send=(value:any)=>{if(!cancelled)controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(value)+'\n\n'));};
+            try{const upstream=await callAiStream(env,prompt,abort.signal);for await(const text of upstream.stream)send({text:redactPotentialCredentials(text)});send({done:true,referencedParameters:[]});}
+            catch(error){if(!cancelled){const c=classifyAiError(error);send({error:c.userMessage,code:c.code});}}
+            finally{if(!cancelled)controller.close();}
+          },cancel(){cancelled=true;abort.abort();},
+        });
+        return new Response(stream,{headers:buildApiHeaders(request,env,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform'})});
+      }catch(error){const c=classifyAiError(error);return jsonResponse(request,env,{error:c.userMessage,code:c.code},c.status);}
     }
 
     // 9. Voice Capabilities & Synthesis (Remote TTS Service or Google Cloud TTS)
